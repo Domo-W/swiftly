@@ -7,6 +7,8 @@ import WinSDK
 struct InstalledSwift: Equatable {
     /// The products' `VersionString`, such as "6.4.1".
     var version: String
+    /// Each MSI product code for this version and the product's installed component key files.
+    var productPaths: [String: [FilePath]] = [:]
     /// The toolchain root, the folder that holds `usr\bin\swift.exe`.
     var toolchain: FilePath?
     /// SDK folders, such as `...\Windows.platform\Developer\SDKs\Windows.sdk`.
@@ -26,6 +28,17 @@ struct InstalledSwift: Equatable {
 /// products stays the same. A product code always installs the same thing, so installing,
 /// upgrading or removing Swift changes the set and leads to a new walk.
 enum MsiEnumeration {
+    /// The installed Swift versions with their MSI products, grouped by product code.
+    static func installedSwiftProducts() -> [InstalledSwift] {
+        var complete = true
+        let products = Self.swiftProducts(complete: &complete)
+        let paths = Self.installedPaths(of: products, complete: &complete)
+        return Self.makeInstalledSwiftProducts(
+            products.values.map { (productCode: $0.code, version: $0.version) },
+            paths: paths
+        )
+    }
+
     /// The installed Swift versions, read from `cacheFile` when it was saved for the swift.org
     /// products installed now, or found by walking Windows Installer and then saved there.
     static func installed(cacheFile: FilePath) -> [InstalledSwift] {
@@ -63,19 +76,7 @@ enum MsiEnumeration {
             let version = product.version
             var entry = byVersion[version] ?? InstalledSwift(version: version, toolchain: nil, sdks: [], runtime: nil)
             for path in paths[product.code] ?? [] {
-                switch Self.piece(forKeyFile: path) {
-                case let .toolchain(root):
-                    // Pick deterministically if two variants of one version are installed.
-                    if entry.toolchain == nil || root.string < entry.toolchain!.string {
-                        entry.toolchain = root
-                    }
-                case let .sdk(folder):
-                    entry.sdks.append(folder)
-                case let .runtime(bin):
-                    entry.runtime = bin
-                case nil:
-                    continue
-                }
+                Self.addInstalledPath(path, to: &entry)
             }
             byVersion[version] = entry
         }
@@ -86,6 +87,50 @@ enum MsiEnumeration {
                 return e
             }
             .sorted { $0.version < $1.version }
+    }
+
+    /// Builds one record per Swift version and keeps each MSI's key files under its product code.
+    static func makeInstalledSwiftProducts(
+        _ products: [(productCode: String, version: String)],
+        paths: [String: [String]]
+    ) -> [InstalledSwift] {
+        var byVersion: [String: InstalledSwift] = [:]
+        for product in products.sorted(by: {
+            ($0.version, $0.productCode) < ($1.version, $1.productCode)
+        }) {
+            var entry = byVersion[product.version]
+                ?? InstalledSwift(version: product.version, toolchain: nil, sdks: [], runtime: nil)
+            let productPaths = (paths[product.productCode] ?? []).sorted()
+            entry.productPaths[product.productCode] = productPaths.map { FilePath($0) }
+            for path in productPaths {
+                Self.addInstalledPath(path, to: &entry)
+            }
+            byVersion[product.version] = entry
+        }
+
+        return byVersion.values
+            .map { var entry = $0
+                entry.sdks.sort { $0.string < $1.string }
+                return entry
+            }
+            .sorted { $0.version < $1.version }
+    }
+
+    /// Adds the piece identified by one installed component key file to a Swift version.
+    private static func addInstalledPath(_ path: String, to entry: inout InstalledSwift) {
+        switch Self.piece(forKeyFile: path) {
+        case let .toolchain(root):
+            // Pick deterministically if two variants of one version are installed.
+            if entry.toolchain == nil || root.string < entry.toolchain!.string {
+                entry.toolchain = root
+            }
+        case let .sdk(folder):
+            entry.sdks.append(folder)
+        case let .runtime(bin):
+            entry.runtime = bin
+        case nil:
+            break
+        }
     }
 
     /// A walk's result, with the swift.org product codes it was found for.
