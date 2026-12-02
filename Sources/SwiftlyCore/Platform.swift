@@ -159,6 +159,9 @@ public protocol Platform: Sendable {
 
     /// Registered toolchain versions that can be uninstalled, including incomplete installations.
     func registeredToolchainsForUninstall(_ ctx: SwiftlyCoreContext) -> Set<ToolchainVersion>
+
+    /// Registered toolchain versions that are not complete enough to use.
+    func incompleteToolchains(_ ctx: SwiftlyCoreContext) -> Set<ToolchainVersion>
 }
 
 extension Platform {
@@ -191,6 +194,10 @@ extension Platform {
     }
 
     public func registeredToolchainsForUninstall(_: SwiftlyCoreContext) -> Set<ToolchainVersion> {
+        []
+    }
+
+    public func incompleteToolchains(_: SwiftlyCoreContext) -> Set<ToolchainVersion> {
         []
     }
 

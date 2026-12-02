@@ -53,6 +53,17 @@ struct List: SwiftlyCommand {
         }
 
         let toolchains = config.listInstalledToolchains(selector: selector).sorted { $0 > $1 }
+        let incomplete = Swiftly.currentPlatform.incompleteToolchains(ctx)
+        let incompleteToolchains: [ToolchainVersion]
+        if let selector {
+            if case .latest = selector {
+                incompleteToolchains = incomplete.filter { $0.isStableRelease() }.max().map { [$0] } ?? []
+            } else {
+                incompleteToolchains = incomplete.filter { selector.matches(toolchain: $0) }
+            }
+        } else {
+            incompleteToolchains = Array(incomplete)
+        }
         let (inUse, _) = try await selectToolchain(ctx, config: &config)
 
         var installedToolchainInfos: [InstallToolchainInfo] = []
@@ -67,6 +78,16 @@ struct List: SwiftlyCommand {
                 )
             )
         }
+        installedToolchainInfos.append(contentsOf: incompleteToolchains.map {
+            InstallToolchainInfo(
+                version: $0,
+                inUse: false,
+                isDefault: false,
+                location: nil,
+                isComplete: false
+            )
+        })
+        installedToolchainInfos.sort { $0.version > $1.version }
 
         try await ctx.output(InstalledToolchainsListInfo(toolchains: installedToolchainInfos, selector: selector))
     }
