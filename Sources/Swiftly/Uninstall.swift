@@ -71,7 +71,11 @@ struct Uninstall: SwiftlyCommand {
         }
 
         let startingConfig = try await Config.load(ctx)
-        let selectionResult = try await parseAndValidateToolchainSelectors(startingConfig)
+        var selectionConfig = startingConfig
+        selectionConfig.installedToolchains.formUnion(
+            Swiftly.currentPlatform.registeredToolchainsForUninstall(ctx)
+        )
+        let selectionResult = try await parseAndValidateToolchainSelectors(selectionConfig)
         let confirmedToolchains = try await handleErrorsAndGetConfirmation(ctx, selectionResult)
 
         try await executeUninstalls(ctx, confirmedToolchains, startingConfig)

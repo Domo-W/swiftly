@@ -17,6 +17,15 @@ struct InstalledSwift: Equatable {
     /// The runtime's `usr\bin`, which holds `swiftCore.dll`.
     var runtime: FilePath?
 
+    /// Products that own a registered Swift toolchain, SDK, or runtime component.
+    func removableProductCodes() -> [String] {
+        self.productPaths.compactMap { productCode, paths in
+            paths.contains(where: { MsiEnumeration.piece(forKeyFile: $0.string) != nil })
+                ? productCode
+                : nil
+        }.sorted()
+    }
+
     /// The toolchain root when this version has the official layout and all required files.
     func completeToolchainRoot() -> FilePath? {
         guard
