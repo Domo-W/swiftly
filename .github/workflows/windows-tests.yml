@@ -1,0 +1,22 @@
+﻿name: Windows Tests
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [windows-tests]
+
+jobs:
+  windows-tests:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: compnerd/gha-setup-vsdevenv@v7
+      - uses: compnerd/gha-setup-swift@v0.5.1
+        with:
+          swift-version: swift-6.4.0-release
+          swift-build: 6.4.0-RELEASE
+      - run: swift --version
+      - run: swift test
