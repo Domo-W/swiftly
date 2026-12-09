@@ -419,6 +419,22 @@ enum MsiEnumeration {
         }
         return items
     }
+
+    /// Uninstalls one product. Reboot-required results count as success. This does not reboot the machine.
+    static func uninstallProduct(_ productCode: String) throws {
+        let previousUI = MsiSetInternalUI(INSTALLUILEVEL_NONE, nil)
+        defer { _ = MsiSetInternalUI(previousUI, nil) }
+        let result = withWide(productCode) { code in
+            MsiConfigureProductExW(code, 0, INSTALLSTATE_ABSENT, nil)
+        }
+        if result == ERROR_SUCCESS
+            || result == UInt32(ERROR_SUCCESS_REBOOT_REQUIRED)
+            || result == UInt32(ERROR_SUCCESS_REBOOT_INITIATED)
+        {
+            return
+        }
+        throw SwiftlyError(message: "Could not uninstall Windows Installer product \(productCode) (error \(result)).")
+    }
 }
 
 private func withWide<R>(_ s: String?, _ body: (UnsafePointer<WCHAR>?) -> R) -> R {

@@ -48,8 +48,27 @@ public struct Windows: Platform {
         throw Self.notSupportedYet("Installing swiftly")
     }
 
-    public func uninstall(_: SwiftlyCoreContext, _: ToolchainVersion, verbose _: Bool) async throws {
-        throw Self.notSupportedYet("Uninstalling toolchains")
+    public func uninstall(_ ctx: SwiftlyCoreContext, _ toolchain: ToolchainVersion, verbose: Bool) async throws {
+        // Command tests use a mocked home. They must not remove Swift from this machine.
+        guard ctx.mockedHomeDir == nil else {
+            return
+        }
+        let installed = try MsiEnumeration.installedSwiftProducts()
+        guard let match = installed.first(where: {
+            (try? ToolchainVersion(parsing: $0.version)) == toolchain
+        }) else {
+            throw SwiftlyError(message: "Toolchain \(toolchain) isn't installed.")
+        }
+        let codes = match.removableProductCodes()
+        guard !codes.isEmpty else {
+            throw SwiftlyError(message: "Toolchain \(toolchain) isn't installed.")
+        }
+        for code in codes {
+            if verbose {
+                await ctx.message("Uninstalling Windows Installer product \(code)")
+            }
+            try MsiEnumeration.uninstallProduct(code)
+        }
     }
 
     public func getExecutableName() -> String {
