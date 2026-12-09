@@ -52,27 +52,28 @@ struct List: SwiftlyCommand {
             try ToolchainSelector(parsing: input)
         }
 
-        let incomplete: Set<ToolchainVersion>
+        var toolchains = config.listInstalledToolchains(selector: selector)
+#if os(Windows)
+        let incompleteToolchains: [ToolchainVersion]
         do {
-            incomplete = try Swiftly.currentPlatform.incompleteToolchains(ctx)
+            let incomplete = try Swiftly.currentPlatform.incompleteToolchains(ctx)
+            if let selector {
+                if case .latest = selector {
+                    incompleteToolchains = incomplete.filter { $0.isStableRelease() }.max().map { [$0] } ?? []
+                } else {
+                    incompleteToolchains = incomplete.filter { selector.matches(toolchain: $0) }
+                }
+            } else {
+                incompleteToolchains = Array(incomplete)
+            }
         } catch {
             await ctx.message(error.localizedDescription)
-            incomplete = []
-        }
-        let incompleteToolchains: [ToolchainVersion]
-        if let selector {
-            if case .latest = selector {
-                incompleteToolchains = incomplete.filter { $0.isStableRelease() }.max().map { [$0] } ?? []
-            } else {
-                incompleteToolchains = incomplete.filter { selector.matches(toolchain: $0) }
-            }
-        } else {
-            incompleteToolchains = Array(incomplete)
+            incompleteToolchains = []
         }
         let incompleteVersions = Set(incompleteToolchains)
-        let toolchains = config.listInstalledToolchains(selector: selector)
-            .filter { !incompleteVersions.contains($0) }
-            .sorted { $0 > $1 }
+        toolchains.removeAll { incompleteVersions.contains($0) }
+#endif
+        toolchains.sort { $0 > $1 }
         let (inUse, _) = try await selectToolchain(ctx, config: &config)
 
         var installedToolchainInfos: [InstallToolchainInfo] = []
@@ -87,6 +88,7 @@ struct List: SwiftlyCommand {
                 )
             )
         }
+#if os(Windows)
         installedToolchainInfos.append(contentsOf: incompleteToolchains.map {
             InstallToolchainInfo(
                 version: $0,
@@ -97,6 +99,7 @@ struct List: SwiftlyCommand {
             )
         })
         installedToolchainInfos.sort { $0.version > $1.version }
+#endif
 
         try await ctx.output(InstalledToolchainsListInfo(toolchains: installedToolchainInfos, selector: selector))
     }
